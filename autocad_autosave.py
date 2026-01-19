@@ -6,6 +6,7 @@ import logging
 import sys
 import traceback
 from pathlib import Path
+import time
 
 # Configure logging to both file and console
 logging.basicConfig(
@@ -41,6 +42,27 @@ def get_open_autocad_files():
         acad = win32com.client.GetActiveObject("AutoCAD.Application")
         logging.info("Successfully connected to AutoCAD")
         
+        # Wait for AutoCAD to be idle (not processing/saving)
+        max_wait = 30  # seconds
+        wait_interval = 1  # second
+        waited = 0
+        while waited < max_wait:
+            try:
+                is_quiescent = acad.GetAcadState().IsQuiescent
+            except AttributeError:
+                logging.warning("IsQuiescent not available, proceeding without waiting")
+                break
+            if is_quiescent:
+                logging.info("AutoCAD is idle, proceeding...")
+                break
+            else:
+                logging.info(f"AutoCAD is busy, waiting {wait_interval} second(s)... ({waited}/{max_wait} seconds)")
+                time.sleep(wait_interval)
+                waited += wait_interval
+        else:
+            logging.warning(f"AutoCAD remained busy after {max_wait} seconds, skipping file retrieval to avoid crashes")
+            return []
+        
         documents = acad.Documents
         open_files = []
         
@@ -62,6 +84,7 @@ def get_open_autocad_files():
                     file_path = db.FileName
                     logging.debug(f"Method 1 - Database FileName: {file_path}")
                     doc.Save()
+                    time.sleep(wait_interval)
                 except:
                     logging.debug("Method 1 - Database FileName not available")
                 
@@ -74,6 +97,7 @@ def get_open_autocad_files():
                         file_path = props.GetVariable("DWGPREFIX") + props.GetVariable("DWGNAME")
                         logging.debug(f"Method 2 - Document properties: {file_path}")
                         doc.Save()
+                        time.sleep(wait_interval)
                     except:
                         logging.debug("Method 2 - Document properties not available")
                 
@@ -86,6 +110,7 @@ def get_open_autocad_files():
                             file_path = os.path.normpath(os.path.join(path, name))
                             logging.debug(f"Method 3 - Name and Path: {file_path}")
                             doc.Save()
+                            time.sleep(wait_interval)
                     except:
                         logging.debug("Method 3 - Name and Path not available")
                 
@@ -95,6 +120,7 @@ def get_open_autocad_files():
                         file_path = doc.FullName
                         logging.debug(f"Method 4 - FullName: {file_path}")
                         doc.Save()
+                        time.sleep(wait_interval)
                     except:
                         logging.debug("Method 4 - FullName not available")
                 
