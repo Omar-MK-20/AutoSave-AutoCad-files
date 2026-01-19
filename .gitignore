@@ -7,4 +7,7 @@ temp/
 # ignore ALL files in ANY directory named .vscode
 .vscode/
 
+# ignore compiled python files 
+__pycache__
+
 autocad_autosave.log

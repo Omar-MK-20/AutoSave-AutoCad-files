@@ -1,5 +1,5 @@
 import os
-import datetime
+from datetime import datetime, timedelta
 import shutil
 import win32com.client
 import logging
@@ -18,8 +18,8 @@ logging.basicConfig(
 )
 
 # Configuration
-BACKUP_DIR = os.path.join(os.path.expanduser("~"), "AutoCAD_Backups")
-DELETE_AFTER_DAYS = 1
+BACKUP_DIR = r"D:\Omar MK\AutoCAD_Backups"
+DELETE_AFTER_DAYS = 5
 
 def create_backup_directory():
     """Create backup directory if it doesn't exist"""
@@ -143,7 +143,7 @@ def backup_file(file_path):
             return
         
         file_name = os.path.basename(file_path)
-        timestamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         backup_name = f"{os.path.splitext(file_name)[0]}_{timestamp}.bak"
         backup_path = os.path.join(BACKUP_DIR, backup_name)
         
@@ -159,14 +159,14 @@ def backup_file(file_path):
 def cleanup_old_backups():
     """Delete backups older than DELETE_AFTER_DAYS"""
     try:
-        current_time = datetime.datetime.now()
+        current_time = datetime.now()
         backup_files = os.listdir(BACKUP_DIR)
         logging.info(f"Found {len(backup_files)} backup files to check")
         
         for file_name in backup_files:
             try:
                 file_path = os.path.join(BACKUP_DIR, file_name)
-                file_time = datetime.datetime.fromtimestamp(os.path.getctime(file_path))
+                file_time = datetime.fromtimestamp(os.path.getctime(file_path))
                 age_days = (current_time - file_time).days
                 
                 if age_days >= DELETE_AFTER_DAYS:
@@ -180,10 +180,44 @@ def cleanup_old_backups():
         logging.error(f"Error cleaning up old backups: {str(e)}")
         logging.error(traceback.format_exc())
 
+def clean_old_logs():
+    """Clean log file to keep only entries from the last 3 months"""
+    log_file = 'autocad_autosave.log'
+    try:
+        if not os.path.exists(log_file):
+            logging.info("Log file does not exist, skipping log cleanup")
+            return
+        
+        cutoff = datetime.now() - timedelta(days=30)  # Approximate 1 month
+        kept_lines = []
+        
+        with open(log_file, 'r') as f:
+            for line in f:
+                try:
+                    # Parse the date from the beginning of the line
+                    date_str = line.split(' - ')[0]
+                    log_date = datetime.strptime(date_str, '%Y-%m-%d %H:%M:%S,%f')
+                    if log_date >= cutoff:
+                        kept_lines.append(line)
+                except (ValueError, IndexError):
+                    # If can't parse date, keep the line anyway
+                    kept_lines.append(line)
+        
+        # Write back only the kept lines
+        with open(log_file, 'w') as f:
+            f.writelines(kept_lines)
+        
+        logging.info(f"Log cleanup completed. Kept {len(kept_lines)} lines from the last 3 months")
+    except Exception as e:
+        logging.error(f"Error cleaning old logs: {str(e)}")
+        logging.error(traceback.format_exc())
+
 def main():
     logging.info("Starting AutoCAD autosave script")
     logging.info(f"Python version: {sys.version}")
     logging.info(f"Current working directory: {os.getcwd()}")
+    
+    clean_old_logs()
     
     try:
         create_backup_directory()
@@ -198,6 +232,7 @@ def main():
         
         cleanup_old_backups()
         logging.info("Script completed successfully")
+        logging.info("===================================")
     except Exception as e:
         logging.error(f"Main execution error: {str(e)}")
         logging.error(traceback.format_exc())
